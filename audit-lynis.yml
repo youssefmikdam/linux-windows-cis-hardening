@@ -1,0 +1,15 @@
+---
+- name: Installer et lancer Lynis pour l'audit initial
+  hosts: test_servers
+  become: yes
+  tasks:
+    - name: Installer Lynis
+      apt:
+        name: lynis
+        state: present
+        update_cache: yes
+
+    - name: Lancer un audit Lynis
+      command: lynis audit system --quiet
+      register: lynis_output
+      changed_when: false

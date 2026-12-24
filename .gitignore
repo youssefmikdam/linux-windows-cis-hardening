@@ -1,0 +1,24 @@
+# Secrets & vault passwords
+.vault_pass
+vault_pass
+*.vault
+*.pem
+*.key
+.env
+
+# Real inventories (we'll create sanitized .example files instead)
+inventory.ini
+inventory_windows.ini
+inventory_windows.yml
+
+# Raw logs, audit dumps & reports
+*.dat
+*.log
+*.retry
+rapports_audit/
+reports/
+test/
+
+# Python virtual environment
+venv-ansible/
+__pycache__/

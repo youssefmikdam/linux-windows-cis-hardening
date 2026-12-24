@@ -1,0 +1,51 @@
+---
+- name: Durcissement audit et logging 
+  hosts: test_servers
+  become: yes
+
+  tasks:
+    - name: Installer auditd
+      apt:
+        name: auditd
+        state: present
+        update_cache: yes
+
+    - name: Activer et démarrer auditd
+      systemd:
+        name: auditd
+        enabled: yes
+        state: started
+
+    - name: Ajouter une bannière légale dans /etc/issue
+      copy:
+        content: |
+          Accès réservé au personnel autorisé de Transdev.
+          Toute tentative d'accès non autorisée est interdite et peut faire l'objet de poursuites.
+        dest: /etc/issue
+
+    - name: Ajouter une bannière légale dans /etc/issue.net
+      copy:
+        content: |
+          Accès réservé au personnel autorisé de Transdev.
+          Toute tentative d'accès non autorisée est interdite et peut faire l'objet de poursuites.
+        dest: /etc/issue.net
+
+    - name: Activer le logging des échecs de connexion (PAM - faillog/pam_tally)
+      lineinfile:
+        path: /etc/pam.d/common-auth
+        insertafter: '^auth\s+\[success=1'
+        line: 'auth    [default=die]   pam_faillock.so authfail deny=5 unlock_time=900'
+        state: present
+      ignore_errors: yes
+
+    - name: Corriger le compteur success= pour pam_unix (idempotent, matche sur le module)
+      lineinfile:
+        path: /etc/pam.d/common-auth
+        regexp: '^auth\s+\[success=\d+ default=ignore\]\s+pam_unix\.so\s+nullok'
+        line: 'auth    [success=3 default=ignore]      pam_unix.so nullok'
+
+    - name: Corriger le compteur success= pour pam_sss (idempotent, matche sur le module)
+      lineinfile:
+        path: /etc/pam.d/common-auth
+        regexp: '^auth\s+\[success=\d+ default=ignore\]\s+pam_sss\.so\s+use_first_pass'
+        line: 'auth    [success=2 default=ignore]      pam_sss.so use_first_pass'

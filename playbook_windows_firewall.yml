@@ -1,0 +1,91 @@
+- name: Durcissement pare-feu Windows Defender (CIS Section 9)
+  hosts: windows
+  gather_facts: false
+  tasks:
+    - name: Activer le pare-feu Domain
+      ansible.windows.win_shell: |
+        Set-NetFirewallProfile -Profile Domain -Enabled True
+      
+    - name: Activer le pare-feu Private
+      ansible.windows.win_shell: |
+        Set-NetFirewallProfile -Profile Private -Enabled True
+
+    - name: Activer le pare-feu Public
+      ansible.windows.win_shell: |
+        Set-NetFirewallProfile -Profile Public -Enabled True
+
+    # 9.1.2 / 9.2.2 / 9.3.2 — Bloquer les connexions entrantes
+    - name: Bloquer connexions entrantes Domain
+      ansible.windows.win_shell: |
+        Set-NetFirewallProfile -Profile Domain `
+          -DefaultInboundAction Block
+
+    - name: Bloquer connexions entrantes Private
+      ansible.windows.win_shell: |
+        Set-NetFirewallProfile -Profile Private `
+          -DefaultInboundAction Block
+
+    - name: Bloquer connexions entrantes Public
+      ansible.windows.win_shell: |
+        Set-NetFirewallProfile -Profile Public `
+          -DefaultInboundAction Block
+
+    # 9.1.5 / 9.2.5 / 9.3.7 — Taille journal 16384 KB
+    - name: Configurer taille journal Domain
+      ansible.windows.win_shell: |
+        Set-NetFirewallProfile -Profile Domain `
+          -LogMaxSizeKilobytes 16384
+
+    - name: Configurer taille journal Private
+      ansible.windows.win_shell: |
+        Set-NetFirewallProfile -Profile Private `
+          -LogMaxSizeKilobytes 16384
+
+    - name: Configurer taille journal Public
+      ansible.windows.win_shell: |
+        Set-NetFirewallProfile -Profile Public `
+          -LogMaxSizeKilobytes 16384
+
+    # 9.1.6 / 9.2.6 / 9.3.8 — Journaliser paquets bloqués
+    - name: Activer LogBlocked Domain
+      ansible.windows.win_shell: |
+        Set-NetFirewallProfile -Profile Domain `
+          -LogBlocked True
+
+    - name: Activer LogBlocked Private
+      ansible.windows.win_shell: |
+        Set-NetFirewallProfile -Profile Private `
+          -LogBlocked True
+
+    - name: Activer LogBlocked Public
+      ansible.windows.win_shell: |
+        Set-NetFirewallProfile -Profile Public `
+          -LogBlocked True
+
+    # 9.1.7 / 9.2.7 / 9.3.9 — Journaliser connexions réussies
+    - name: Activer LogAllowed Domain
+      ansible.windows.win_shell: |
+        Set-NetFirewallProfile -Profile Domain `
+          -LogAllowed True
+
+    - name: Activer LogAllowed Private
+      ansible.windows.win_shell: |
+        Set-NetFirewallProfile -Profile Private `
+          -LogAllowed True
+
+    - name: Activer LogAllowed Public
+      ansible.windows.win_shell: |
+        Set-NetFirewallProfile -Profile Public `
+          -LogAllowed True
+
+    # Vérification finale
+    - name: Vérification état pare-feu après durcissement
+      ansible.windows.win_shell: |
+        Get-NetFirewallProfile | Select-Object Name, Enabled,
+          DefaultInboundAction, LogMaxSizeKilobytes,
+          LogBlocked, LogAllowed | Format-Table
+      register: firewall_status
+
+    - name: Afficher résultat
+      debug:
+        var: firewall_status.stdout_lines

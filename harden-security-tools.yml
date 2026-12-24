@@ -1,0 +1,49 @@
+---
+- name: Installation d'outils de sécurité complémentaires 
+  hosts: test_servers
+  become: yes
+
+  tasks:
+    - name: Installer fail2ban
+      apt:
+        name: fail2ban
+        state: present
+        update_cache: yes
+
+    - name: Activer et démarrer fail2ban
+      systemd:
+        name: fail2ban
+        enabled: yes
+        state: started
+
+    - name: Installer rkhunter (scanner de malware/rootkits)
+      apt:
+        name: rkhunter
+        state: present
+
+    - name: Mettre à jour la base de données rkhunter
+      command: rkhunter --update
+      changed_when: false
+      failed_when: false
+
+    - name: Installer AIDE (contrôle d'intégrité de fichiers)
+      apt:
+        name: aide
+        state: present
+
+    - name: Initialiser la base AIDE
+      command: aideinit
+      args:
+        creates: /var/lib/aide/aide.db.new
+      async: 300
+      poll: 0
+      register: aide_init
+
+    - name: Attendre la fin de l'initialisation AIDE
+      async_status:
+        jid: "{{ aide_init.ansible_job_id }}"
+      register: aide_result
+      until: aide_result.finished
+      retries: 30
+      delay: 10
+      when: aide_init.ansible_job_id is defined

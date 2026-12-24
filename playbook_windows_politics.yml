@@ -1,0 +1,53 @@
+---
+# Playbook 1 - Politique des comptes (CIS Windows Server 2022, section 1)
+# Objectif : renforcer les règles de mots de passe et de verrouillage de compte
+# Auteur : Mikdam Youssef - Stage cybersécurité Transdev
+
+- name: CIS Windows - Politique des comptes
+  hosts: windows
+  gather_facts: false
+
+  tasks:
+
+    # --- 1.1 Politique de mot de passe ---
+
+    - name: 1.1.1 - Historique des mots de passe (empêcher la réutilisation)
+      community.windows.win_security_policy:
+        section: System Access
+        key: PasswordHistorySize
+        value: 24
+
+    - name: 1.1.2 - Âge maximum du mot de passe (60 jours)
+      community.windows.win_security_policy:
+        section: System Access
+        key: MaximumPasswordAge
+        value: 60
+
+    - name: 1.1.3 - Âge minimum du mot de passe (1 jour)
+      community.windows.win_security_policy:
+        section: System Access
+        key: MinimumPasswordAge
+        value: 1
+
+    - name: 1.1.4 - Longueur minimum du mot de passe (14 caractères)
+      community.windows.win_security_policy:
+        section: System Access
+        key: MinimumPasswordLength
+        value: 14
+
+    - name: 1.1.5 - Exiger la complexité du mot de passe
+      community.windows.win_security_policy:
+        section: System Access
+        key: PasswordComplexity
+        value: 1   # 1 = activé, 0 = désactivé
+
+    - name: 1.1.7 - Interdire le chiffrement réversible des mots de passe
+      community.windows.win_security_policy:
+        section: System Access
+        key: ClearTextPassword
+        value: 0   # 0 = désactivé (c'est ce qu'on veut)
+
+    # --- 1.2 Politique de verrouillage de compte ---
+    - name: 1.2 - Politique de verrouillage (durée, seuil, réinitialisation)
+      ansible.windows.win_command: >
+        net accounts /lockoutduration:15 /lockoutthreshold:5 /lockoutwindow:15

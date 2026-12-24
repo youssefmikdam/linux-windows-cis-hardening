@@ -1,0 +1,112 @@
+---
+# Playbook 4 (Windows) - Durcissement système (CIS Windows Server 2022, section 18)
+# Objectif : corriger les 7 clés de registre absentes identifiées par
+# Test-CIS-SystemHardening (logging PowerShell, durcissement WinRM, ligne de
+# commande dans les événements de création de processus)
+# Auteur : Mikdam Youssef - Stage cybersécurité Transdev
+#
+# ATTENTION - IMPACT SUR LA CONNEXION ANSIBLE :
+# Ce playbook désactive AllowBasic et AllowUnencryptedTraffic sur le service
+# WinRM. L'inventaire actuel (inventory_windows.yml) utilise
+# ansible_winrm_transport=ntlm, qui n'est PAS de l'authentification Basic et
+# qui chiffre déjà le trafic au niveau message (NTLM), donc la connexion
+# Ansible doit rester fonctionnelle après application. Il est toutefois
+# recommandé de tester d'abord avec --check, puis de garder une session RDP
+# ouverte lors de la première exécution réelle au cas où.
+
+- name: CIS Windows - Durcissement système (Section 18)
+  hosts: windows
+  gather_facts: false
+
+  vars:
+    registry_controls:
+      # 18.9.3.1 - Inclure la ligne de commande dans les événements de création de processus
+      - cis: "18.9.3.1"
+        desc: "Include command line in process creation events"
+        path: HKLM:\SOFTWARE\Policies\Microsoft\Windows\EventLog\ProcessCreation
+        name: ProcessCreationIncludeCmdLine_Enabled
+        data: 1
+        type: dword
+
+      # 18.9.88.1 - PowerShell Script Block Logging
+      - cis: "18.9.88.1"
+        desc: "PowerShell Script Block Logging active"
+        path: HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging
+        name: EnableScriptBlockLogging
+        data: 1
+        type: dword
+
+      # 18.9.88.2 - PowerShell Transcription
+      - cis: "18.9.88.2"
+        desc: "PowerShell Transcription active"
+        path: HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell\Transcription
+        name: EnableTranscripting
+        data: 1
+        type: dword
+
+      # 18.10.90.1.1 - WinRM Client : désactiver l'authentification Basic
+      - cis: "18.10.90.1.1"
+        desc: "WinRM Client - Basic auth désactivé"
+        path: HKLM:\SOFTWARE\Policies\Microsoft\Windows\WinRM\Client
+        name: AllowBasic
+        data: 0
+        type: dword
+
+      # 18.10.90.1.2 - WinRM Client : désactiver le trafic non chiffré
+      - cis: "18.10.90.1.2"
+        desc: "WinRM Client - trafic non chiffré désactivé"
+        path: HKLM:\SOFTWARE\Policies\Microsoft\Windows\WinRM\Client
+        name: AllowUnencryptedTraffic
+        data: 0
+        type: dword
+
+      # 18.10.90.2.1 - WinRM Service : désactiver l'authentification Basic
+      - cis: "18.10.90.2.1"
+        desc: "WinRM Service - Basic auth désactivé"
+        path: HKLM:\SOFTWARE\Policies\Microsoft\Windows\WinRM\Service
+        name: AllowBasic
+        data: 0
+        type: dword
+
+      # 18.10.90.2.3 - WinRM Service : désactiver le trafic non chiffré
+      - cis: "18.10.90.2.3"
+        desc: "WinRM Service - trafic non chiffré désactivé"
+        path: HKLM:\SOFTWARE\Policies\Microsoft\Windows\WinRM\Service
+        name: AllowUnencryptedTraffic
+        data: 0
+        type: dword
+
+  tasks:
+    - name: Sauvegarder les clés de registre concernées avant modification
+      ansible.windows.win_shell: >
+        reg export "{{ item }}" C:\temp\reg_backup_{{ item | regex_replace('[\\\\:]', '_') }}_{{ ansible_date_time.iso8601_basic_short }}.reg
+      loop:
+        - HKLM\SOFTWARE\Policies\Microsoft\Windows\EventLog\ProcessCreation
+        - HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging
+        - HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\Transcription
+        - HKLM\SOFTWARE\Policies\Microsoft\Windows\WinRM\Client
+        - HKLM\SOFTWARE\Policies\Microsoft\Windows\WinRM\Service
+      register: reg_backup
+      failed_when: false
+      changed_when: false
+      # failed_when: false car reg export échoue si la clé n'existe pas
+      # encore (ce qui est justement le cas ici pour plusieurs d'entre elles)
+
+    - name: Appliquer les clés de registre de durcissement (CIS Section 18)
+      ansible.windows.win_regedit:
+        path: "{{ item.path }}"
+        name: "{{ item.name }}"
+        data: "{{ item.data }}"
+        type: "{{ item.type }}"
+        state: present
+      loop: "{{ registry_controls }}"
+      loop_control:
+        label: "{{ item.cis }} - {{ item.desc }}"
+
+    - name: Vérifier que la connexion Ansible reste fonctionnelle après durcissement WinRM
+      ansible.windows.win_ping:
+      register: post_hardening_ping
+
+    - name: Afficher le résultat de la vérification win_ping
+      ansible.builtin.debug:
+        var: post_hardening_ping

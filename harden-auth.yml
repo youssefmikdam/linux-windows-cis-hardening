@@ -1,0 +1,49 @@
+---
+- name: Durcissement authentification et politique de mots de passe (CIS Benchmarks)
+  hosts: test_servers
+  become: yes
+  vars:
+    login_defs: /etc/login.defs
+
+  tasks:
+    - name: Sauvegarder /etc/login.defs actuel
+      copy:
+        src: "{{ login_defs }}"
+        dest: "{{ login_defs }}.bak-{{ ansible_date_time.iso8601_basic_short }}"
+        remote_src: yes
+
+    - name: Régler PASS_MAX_DAYS à 365
+      lineinfile:
+        path: "{{ login_defs }}"
+        regexp: '^PASS_MAX_DAYS'
+        line: 'PASS_MAX_DAYS   365'
+
+    - name: Régler PASS_MIN_DAYS à 1
+      lineinfile:
+        path: "{{ login_defs }}"
+        regexp: '^PASS_MIN_DAYS'
+        line: 'PASS_MIN_DAYS   1'
+
+    - name: Régler PASS_WARN_AGE à 7
+      lineinfile:
+        path: "{{ login_defs }}"
+        regexp: '^PASS_WARN_AGE'
+        line: 'PASS_WARN_AGE   7'
+
+    - name: Définir UMASK à 027
+      lineinfile:
+        path: "{{ login_defs }}"
+        regexp: '^UMASK'
+        line: 'UMASK           027'
+
+    - name: Définir les rounds de hachage SHA (minimum)
+      lineinfile:
+        path: "{{ login_defs }}"
+        regexp: '^SHA_CRYPT_MIN_ROUNDS'
+        line: 'SHA_CRYPT_MIN_ROUNDS 5000'
+
+    - name: Définir les rounds de hachage SHA (maximum)
+      lineinfile:
+        path: "{{ login_defs }}"
+        regexp: '^SHA_CRYPT_MAX_ROUNDS'
+        line: 'SHA_CRYPT_MAX_ROUNDS 100000'

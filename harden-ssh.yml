@@ -1,0 +1,79 @@
+---
+- name: Durcissement de la configuration SSH 
+  hosts: test_servers
+  become: yes
+  vars:
+    sshd_config: /etc/ssh/sshd_config
+
+  tasks:
+    - name: Sauvegarder la configuration SSH actuelle
+      copy:
+        src: "{{ sshd_config }}"
+        dest: "{{ sshd_config }}.bak-{{ ansible_date_time.iso8601_basic_short }}"
+        remote_src: yes
+
+    - name: Désactiver AllowTcpForwarding
+      lineinfile:
+        path: "{{ sshd_config }}"
+        regexp: '^#?AllowTcpForwarding'
+        line: 'AllowTcpForwarding no'
+      notify: restart sshd
+
+    - name: Régler ClientAliveCountMax à 2
+      lineinfile:
+        path: "{{ sshd_config }}"
+        regexp: '^#?ClientAliveCountMax'
+        line: 'ClientAliveCountMax 2'
+      notify: restart sshd
+
+    - name: Régler LogLevel à VERBOSE
+      lineinfile:
+        path: "{{ sshd_config }}"
+        regexp: '^#?LogLevel'
+        line: 'LogLevel VERBOSE'
+      notify: restart sshd
+
+    - name: Régler MaxAuthTries à 3
+      lineinfile:
+        path: "{{ sshd_config }}"
+        regexp: '^#?MaxAuthTries'
+        line: 'MaxAuthTries 3'
+      notify: restart sshd
+
+    - name: Régler MaxSessions à 2
+      lineinfile:
+        path: "{{ sshd_config }}"
+        regexp: '^#?MaxSessions'
+        line: 'MaxSessions 2'
+      notify: restart sshd
+
+    - name: Désactiver TCPKeepAlive
+      lineinfile:
+        path: "{{ sshd_config }}"
+        regexp: '^#?TCPKeepAlive'
+        line: 'TCPKeepAlive no'
+      notify: restart sshd
+
+    - name: Désactiver X11Forwarding
+      lineinfile:
+        path: "{{ sshd_config }}"
+        regexp: '^#?X11Forwarding'
+        line: 'X11Forwarding no'
+      notify: restart sshd
+
+    - name: Désactiver AllowAgentForwarding
+      lineinfile:
+        path: "{{ sshd_config }}"
+        regexp: '^#?AllowAgentForwarding'
+        line: 'AllowAgentForwarding no'
+      notify: restart sshd
+
+    - name: Vérifier la validité de la configuration SSH avant redémarrage
+      command: sshd -t
+      changed_when: false
+
+  handlers:
+    - name: restart sshd
+      systemd:
+        name: ssh
+        state: restarted

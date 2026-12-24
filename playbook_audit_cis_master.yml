@@ -1,0 +1,164 @@
+---
+# ==============================================================================
+# playbook_audit_cis_master.yml
+# Deploie les scripts d'audit CIS sur la cible Windows,
+# execute le script maitre, et rapatrie les rapports HTML + CSV sur Kali
+#
+# Usage :
+#   ansible-playbook -i inventory_windows.yml playbook_audit_cis_master.yml \
+#     --vault-password-file .vault_pass
+#
+# Rapports recuperes dans : ./reports/CIS_Audit_Report.html
+#                           ./reports/CIS_Audit_Report.csv
+# ==============================================================================
+
+- name: Audit CIS Windows Server 2022 - Script maitre
+  hosts: windows
+  gather_facts: false
+
+  vars:
+    # Dossier local (Kali) contenant les scripts PowerShell
+    scripts_local_dir: "{{ playbook_dir }}/scripts_audit"
+
+    # Dossier distant (Windows) ou deposer les scripts
+    scripts_remote_dir: "C:\\Temp\\CIS_Audit"
+
+    # Dossier local (Kali) ou recuperer les rapports
+    reports_local_dir: "{{ playbook_dir }}/reports"
+
+    # Liste des 6 scripts existants a copier
+    audit_scripts:
+      - audit_cis_windows_section1.ps1
+      - audit_cis_windows_section2.ps1
+      - audit_cis_windows_section3.ps1
+      - audit_cis_windows_section4.ps1
+      - audit_cis_windows_section5.ps1
+      - audit_cis_windows_section6.ps1
+
+  # ----------------------------------------------------------------------------
+  # BLOC 1 : PREPARATION
+  # ----------------------------------------------------------------------------
+
+  pre_tasks:
+
+    - name: "[LOCAL] Creer le dossier reports/ sur Kali"
+      ansible.builtin.file:
+        path: "{{ reports_local_dir }}"
+        state: directory
+        mode: '0755'
+      delegate_to: localhost
+
+    - name: "[CHECK] Verifier la connectivite WinRM"
+      ansible.windows.win_ping:
+
+  # ----------------------------------------------------------------------------
+  # BLOC 2 : DEPLOIEMENT DES SCRIPTS
+  # ----------------------------------------------------------------------------
+
+  tasks:
+
+    - name: "[WINDOWS] Creer le dossier de travail C:\\Temp\\CIS_Audit"
+      ansible.windows.win_file:
+        path: "{{ scripts_remote_dir }}"
+        state: directory
+
+    - name: "[WINDOWS] Copier les 6 scripts d'audit existants"
+      ansible.windows.win_copy:
+        src: "{{ scripts_local_dir }}/{{ item }}"
+        dest: "{{ scripts_remote_dir }}\\{{ item }}"
+      loop: "{{ audit_scripts }}"
+
+    - name: "[WINDOWS] Copier le script maitre"
+      ansible.windows.win_copy:
+        src: "{{ scripts_local_dir }}/audit_cis_master.ps1"
+        dest: "{{ scripts_remote_dir }}\\audit_cis_master.ps1"
+
+  # ----------------------------------------------------------------------------
+  # BLOC 3 : EXECUTION DE L'AUDIT
+  # ----------------------------------------------------------------------------
+
+    - name: "[WINDOWS] Executer le script maitre d'audit CIS"
+      ansible.windows.win_shell: |
+        $ErrorActionPreference = 'Continue'
+        Set-Location "{{ scripts_remote_dir }}"
+        # Definir ScriptDir AVANT Invoke-Expression car $MyInvocation.MyCommand.Path
+        # est vide quand le script tourne en memoire (pas comme fichier .ps1)
+        $ScriptDir = "{{ scripts_remote_dir }}"
+        $content = [System.IO.File]::ReadAllText("{{ scripts_remote_dir }}\audit_cis_master.ps1")
+        Invoke-Expression $content
+      args:
+        executable: powershell
+      register: audit_output
+      # Timeout genereux car l'audit peut prendre 1-2 minutes
+      async: 180
+      poll: 10
+
+    - name: "[INFO] Afficher la sortie console de l'audit"
+      ansible.builtin.debug:
+        msg: "{{ audit_output.stdout_lines }}"
+
+    - name: "[CHECK] Afficher les erreurs eventuelles"
+      ansible.builtin.debug:
+        msg: "{{ audit_output.stderr_lines }}"
+      when: audit_output.stderr_lines | length > 0
+
+  # ----------------------------------------------------------------------------
+  # BLOC 4 : VERIFICATION DES RAPPORTS GENERES
+  # ----------------------------------------------------------------------------
+
+    - name: "[WINDOWS] Verifier que le rapport HTML existe"
+      ansible.windows.win_stat:
+        path: "{{ scripts_remote_dir }}\\CIS_Audit_Report.html"
+      register: html_stat
+
+    - name: "[WINDOWS] Verifier que le rapport CSV existe"
+      ansible.windows.win_stat:
+        path: "{{ scripts_remote_dir }}\\CIS_Audit_Report.csv"
+      register: csv_stat
+
+    - name: "[ABORT] Echec si rapports non generes"
+      ansible.builtin.fail:
+        msg: "Les rapports n'ont pas ete generes. Verifier les erreurs ci-dessus."
+      when: not html_stat.stat.exists or not csv_stat.stat.exists
+
+  # ----------------------------------------------------------------------------
+  # BLOC 5 : RAPATRIEMENT DES RAPPORTS SUR KALI
+  # ----------------------------------------------------------------------------
+
+    - name: "[FETCH] Recuperer le rapport HTML sur Kali"
+      ansible.builtin.fetch:
+        src: "{{ scripts_remote_dir }}\\CIS_Audit_Report.html"
+        dest: "{{ reports_local_dir }}/CIS_Audit_Report.html"
+        flat: true
+
+    - name: "[FETCH] Recuperer le rapport CSV sur Kali"
+      ansible.builtin.fetch:
+        src: "{{ scripts_remote_dir }}\\CIS_Audit_Report.csv"
+        dest: "{{ reports_local_dir }}/CIS_Audit_Report.csv"
+        flat: true
+
+  # ----------------------------------------------------------------------------
+  # BLOC 6 : NETTOYAGE (optionnel - commenter pour garder les scripts)
+  # ----------------------------------------------------------------------------
+
+    # - name: "[WINDOWS] Supprimer les scripts apres execution (optionnel)"
+    #   ansible.windows.win_file:
+    #     path: "{{ scripts_remote_dir }}"
+    #     state: absent
+
+  # ----------------------------------------------------------------------------
+  # BLOC 7 : RESUME FINAL
+  # ----------------------------------------------------------------------------
+
+  post_tasks:
+
+    - name: "[DONE] Rapports disponibles sur Kali"
+      ansible.builtin.debug:
+        msg:
+          - "============================================"
+          - "  AUDIT CIS TERMINE"
+          - "============================================"
+          - "  HTML : {{ reports_local_dir }}/CIS_Audit_Report.html"
+          - "  CSV  : {{ reports_local_dir }}/CIS_Audit_Report.csv"
+          - "  Ouvrir le HTML dans Firefox pour voir le rapport"
+          - "============================================"

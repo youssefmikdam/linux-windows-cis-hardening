@@ -1,0 +1,29 @@
+---
+- name: Execution de l'Audit CIS Complet et recuperation des rapports
+  hosts: all
+  tasks:
+    - name: 1. Copier le script Master sur le serveur Windows
+      ansible.windows.win_copy:
+        src: master_audit.ps1
+        dest: C:\temp\master_audit.ps1
+
+    - name: 2. Executer l'audit en memoire (Bypass GPO)
+      ansible.windows.win_shell: |
+        Invoke-Command -ScriptBlock ([Scriptblock]::Create((Get-Content C:\temp\master_audit.ps1 -Raw)))
+      register: audit_output
+
+    - name: 3. Afficher le resume dans la console Ansible
+      debug:
+        msg: "{{ audit_output.stdout_lines }}"
+
+    - name: 4. Rapatrier le rapport detaille CSV sur Kali
+      fetch:
+        src: C:\temp\audit_cis_report.csv
+        dest: ./rapports_audit/
+        flat: yes
+
+    - name: 5. Rapatrier le resume TXT sur Kali
+      fetch:
+        src: C:\temp\audit_cis_summary.txt
+        dest: ./rapports_audit/
+        flat: yes

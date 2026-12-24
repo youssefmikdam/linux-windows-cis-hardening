@@ -1,0 +1,10 @@
+all:
+  hosts:
+    win-server-01:
+      ansible_host: 192.0.2.20
+  vars:
+    ansible_user: Administrator
+    ansible_password: "{{ vault_windows_password }}"
+    ansible_connection: winrm
+    ansible_winrm_transport: ntlm
+    ansible_winrm_server_cert_validation: ignore

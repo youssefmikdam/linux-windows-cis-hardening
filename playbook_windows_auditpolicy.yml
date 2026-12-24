@@ -1,0 +1,65 @@
+---
+# Playbook 3 (Windows) - Politique d'audit avancée (CIS Windows Server 2022, section 17)
+# Objectif : passer les 5 sous-catégories non conformes à "Succès et Échec"
+# Auteur : Mikdam Youssef - Stage cybersécurité Transdev
+#
+# Méthode : auditpol /set /subcategory:"{GUID}" /success:enable /failure:enable
+# Les GUID sont utilisés plutôt que les noms textuels pour être indépendants
+# de la langue de l'OS (le nom affiché par auditpol est en français sur
+# SRV-MYSMS-test, ce qui rend le nommage fragile).
+
+- name: CIS Windows - Politique d'audit avancée (Section 17)
+  hosts: windows
+  gather_facts: false
+
+  vars:
+    audit_controls:
+      # 17.1.1 - Audit Credential Validation -> Succès et Échec
+      - cis: "17.1.1"
+        desc: "Audit Credential Validation"
+        guid: "{0CCE923F-69AE-11D9-BED3-505054503030}"
+
+      # 17.2.6 - Audit User Account Management -> Succès et Échec
+      - cis: "17.2.6"
+        desc: "Audit User Account Management"
+        guid: "{0CCE9235-69AE-11D9-BED3-505054503030}"
+
+      # 17.5.1 - Audit Account Lockout -> Succès et Échec (Échec seul suffirait pour le CIS,
+      # on aligne ici sur Succès et Échec pour rester cohérent avec les autres contrôles)
+      - cis: "17.5.1"
+        desc: "Audit Account Lockout"
+        guid: "{0CCE9217-69AE-11D9-BED3-505054503030}"
+
+      # 17.5.5 - Audit Other Logon/Logoff Events -> Succès et Échec (actuellement Pas d'audit)
+      - cis: "17.5.5"
+        desc: "Audit Other Logon/Logoff Events"
+        guid: "{0CCE921C-69AE-11D9-BED3-505054503030}"
+
+      # 17.6.2 - Audit File Share -> Succès et Échec (actuellement Pas d'audit)
+      - cis: "17.6.2"
+        desc: "Audit File Share"
+        guid: "{0CCE9224-69AE-11D9-BED3-505054503030}"
+
+  tasks:
+    - name: Sauvegarder la politique d'audit actuelle (baseline avant modification)
+      ansible.windows.win_shell: >
+        auditpol /backup /file:C:\temp\auditpol_backup_{{ ansible_date_time.iso8601_basic_short }}.csv
+      changed_when: false
+
+    - name: Activer Succès et Échec sur les sous-catégories non conformes
+      ansible.windows.win_shell: >
+        auditpol /set /subcategory:"{{ item.guid }}" /success:enable /failure:enable
+      loop: "{{ audit_controls }}"
+      loop_control:
+        label: "{{ item.cis }} - {{ item.desc }}"
+      register: auditpol_result
+      changed_when: "'La commande a été exécutée avec succès' in auditpol_result.stdout or 'The command was successfully executed' in auditpol_result.stdout"
+
+    - name: Vérification - relevé de la politique d'audit après application
+      ansible.windows.win_shell: "auditpol /get /category:* /r"
+      register: audit_check
+      changed_when: false
+
+    - name: Afficher le résultat de vérification
+      ansible.builtin.debug:
+        var: audit_check.stdout_lines
