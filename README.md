@@ -26,16 +26,22 @@ Windows Server 2022 (Ansible + PowerShell):
 
 Copy the example inventories and put your own lab IPs/users in them:
 
+```bash
 cp inventory.ini.example inventory.ini
 cp inventory_windows.yml.example inventory_windows.yml
+```
 
 Encrypt your Windows password with Ansible Vault:
 
+```bash
 ansible-vault encrypt_string 'YOUR_PASSWORD' --name 'ansible_password'
+```
 
 Run a playbook:
 
+```bash
 ansible-playbook -i inventory.ini harden-ssh.yml
 ansible-playbook -i inventory_windows.yml playbook_audit_cis_master.yml --vault-password-file .vault_pass
+```
 
 Real inventories, vault passwords, and raw audit reports are ignored in `.gitignore`.
